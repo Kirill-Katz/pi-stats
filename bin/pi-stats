@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * pi-stats — report on local Pi tool usage recorded by the pi-stats extension.
+ *
+ * Data: ~/.pi/agent/stats/tool-calls.jsonl (override dir with PI_STATS_DIR)
+ *       ~/.pi/agent/stats/tools.json (known tool names snapshot)
+ *
+ * Usage:
+ *   pi-stats [--days N] [--since DATE] [--project SUBSTR] [--never] [--json] [--help]
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { formatReport, readCalls, readKnownTools, statsPaths, summarize } from "../lib/stats.mjs";
+
+// Resolve relative to the real script location so symlinks in ~/.local/bin work.
+const HERE = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)));
+
+function usage() {
+  return `pi-stats — local Pi tool call statistics
+
+Usage:
+  pi-stats [options]
+
+Options:
+  -d, --days N         Only include calls from the last N days
+  --since DATE         Only include calls at/after DATE (ISO or YYYY-MM-DD)
+  --project SUBSTR     Only include calls whose cwd contains SUBSTR
+  --never              Print only the never-used tool list
+  --json               Print the summary as JSON
+  -h, --help           Show this help
+
+Data directory: ${statsPaths().dir} (override with PI_STATS_DIR)`;
+}
+
+function parseArgs(argv) {
+  const opts = { days: null, since: null, project: null, json: false, never: false, help: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "-h" || a === "--help") opts.help = true;
+    else if (a === "--json") opts.json = true;
+    else if (a === "--never") opts.never = true;
+    else if (a === "-d" || a === "--days") {
+      const v = Number.parseInt(argv[++i], 10);
+      if (!Number.isFinite(v) || v <= 0) throw new Error(`${a} needs a positive integer`);
+      opts.days = v;
+    } else if (a === "--since") {
+      const v = argv[++i];
+      if (!v || !Number.isFinite(Date.parse(v))) throw new Error(`--since needs a valid date, got: ${v ?? "(none)"}`);
+      opts.since = v;
+    } else if (a === "--project") {
+      const v = argv[++i];
+      if (!v) throw new Error("--project needs a value");
+      opts.project = v;
+    } else throw new Error(`unknown option: ${a}`);
+  }
+  return opts;
+}
+
+function main() {
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`pi-stats: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(2);
+  }
+  if (opts.help) {
+    console.log(usage());
+    return;
+  }
+
+  const paths = statsPaths();
+  const calls = readCalls(paths.calls);
+  const knownTools = readKnownTools(paths.tools);
+  const summary = summarize(calls, {
+    days: opts.days,
+    since: opts.since,
+    project: opts.project,
+    knownTools,
+  });
+
+  if (opts.json) {
+    const { tools, ...rest } = summary;
+    console.log(JSON.stringify({ ...rest, tools: tools.map(({ lastUsedMs, ...t }) => t) }, null, 2));
+    return;
+  }
+  if (opts.never) {
+    if (summary.neverUsed.length === 0) console.log("No never-used tools recorded.");
+    else console.log(summary.neverUsed.join("\n"));
+    return;
+  }
+  console.log(formatReport(summary));
+}
+
+main();

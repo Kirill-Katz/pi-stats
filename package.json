@@ -1,0 +1,20 @@
+{
+  "name": "pi-stats",
+  "version": "0.1.0",
+  "description": "Pi extension: zero-token local tool call statistics — records every tool execution via Pi hooks and reports most/never used tools",
+  "license": "MIT",
+  "type": "module",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./src/index.ts"]
+  },
+  "bin": {
+    "pi-stats": "./bin/pi-stats"
+  },
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}
