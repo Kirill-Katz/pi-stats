@@ -1,0 +1,7 @@
+{
+  "name": "stats",
+  "title": "Stats",
+  "description": "Local Pi tool usage report",
+  "command": ["bin/pi-stats"],
+  "key": "2"
+}
